@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import {
   FaHotel,
   FaTrash,
@@ -21,6 +21,8 @@ import {
 import api from "../api/axios";
 import { useNavigate } from "react-router-dom";
 import { clearAuthSession } from "../utils/session.js";
+
+const LocalAdminWorkspace = lazy(() => import("../components/admin/LocalAdminWorkspace"));
 
 const inputClass =
   "w-full rounded-card border border-hairline bg-white px-4 py-3 text-[15px] text-ink placeholder:text-ink-disabled focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:opacity-50";
@@ -120,6 +122,7 @@ const getPlanLabel = (plan) => {
 
 export default function SuperAdminDashboard() {
   const navigate = useNavigate();
+  const [showCustomerWorkspace, setShowCustomerWorkspace] = useState(false);
 
   const [hotels, setHotels] =
     useState([]);
@@ -912,6 +915,8 @@ export default function SuperAdminDashboard() {
   // RENDER
   // =====================================================
 
+  if (showCustomerWorkspace) return <Suspense fallback={<p>Loading customer workspace…</p>}><LocalAdminWorkspace hotels={hotels} directoryError={error} loading={loading} refresh={fetchHotels} onClose={() => setShowCustomerWorkspace(false)} /></Suspense>;
+
   return (
     <div className="min-h-screen bg-canvas text-ink">
       <div className="mx-auto w-full max-w-6xl p-4 md:p-6">
@@ -930,7 +935,7 @@ export default function SuperAdminDashboard() {
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2.5">
+          <div className="flex flex-wrap gap-2.5"><button type="button" onClick={() => setShowCustomerWorkspace(true)} className="min-h-11 rounded-card bg-brand px-4 py-3 text-sm font-bold text-white">Customer workspace</button>
             {(import.meta.env.VITE_ADMIN_CUSTOMERS_LIVE === "true" || import.meta.env.VITE_ADMIN_CUSTOMERS_DEMO === "true") && <button type="button" onClick={() => navigate("/superadmin/customers")} className="min-h-11 rounded-card border border-hairline bg-white px-4 text-sm font-bold text-ink">{import.meta.env.VITE_ADMIN_CUSTOMERS_LIVE === "true" ? "Customers" : "Customers · Demo"}</button>}
 
 
