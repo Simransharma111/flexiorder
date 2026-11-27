@@ -65,53 +65,77 @@ export function buildAdminInvoicePdf(invoice) {
       ensure(lineHeight); text(row, left, y, size, bold); y += lineHeight;
     }
   };
-  pdf.setFillColor(21, 72, 55); pdf.rect(0, 0, 210, 4, 'F');
-  pdf.setTextColor(21, 72, 55);
-  paragraph(invoice.supplier.name, 21, true); y += 3;
-  text('INVOICE', left, y, 12, true); text(invoice.number, right, y, 10, true, 'right'); y += 8;
-  pdf.setTextColor(61, 74, 69);
-  paragraph(invoice.supplier.address, 9); paragraph(invoice.supplier.email, 9);
-  if (invoice.supplier.gstin) paragraph(`Supplier GSTIN: ${invoice.supplier.gstin}`, 9);
-  y += 4; paragraph(`Issued: ${invoice.date}    Due: ${invoice.dueDate || 'Not specified'}`, 9);
-  y += 4; paragraph('BILL TO', 9, true); paragraph(invoice.customer.name, 12, true);
-  paragraph(invoice.customer.address, 9); paragraph(invoice.customer.email, 9);
-  if (invoice.customer.gstin) paragraph(`Customer GSTIN: ${invoice.customer.gstin}`, 9);
-  if (invoice.placeOfSupply) paragraph(`Place of supply: ${invoice.placeOfSupply}`, 9);
-  paragraph(`Tax treatment: ${invoice.mode === 'none' ? 'No GST' : `GST ${invoice.mode} in item prices`}`, 9);
-  y += 5;
+  const hasTax = invoice.mode !== 'none';
+  pdf.setTextColor(28, 38, 43);
+  text('INVOICE', left, y, 19, true);
+  text(invoice.number, right, y, 10, true, 'right'); y += 9;
+  text(`Date: ${invoice.date}`, right, y, 9, false, 'right');
+  if (invoice.dueDate) { y += 6; text(`Due date: ${invoice.dueDate}`, right, y, 9, false, 'right'); }
+  y += 10;
+  const top = y;
+  const party = (label, record, x, width) => {
+    let py = top;
+    const write = (value, size = 9, bold = false) => {
+      for (const row of wrap(value, width, size, bold)) {
+        if (py > 250) throw new Error('Billing details are too long for the invoice header. Please shorten the address.');
+        text(row, x, py, size, bold); py += Math.max(5, size * PT_TO_MM * 1.5);
+      }
+    };
+    write(label, 8, true); py += 2; write(record.name, 12, true);
+    write(record.address); write(record.email);
+    if (record.gstin) write(`GSTIN: ${record.gstin}`);
+    return py;
+  };
+  const supplierEnd = party('SUPPLIER', invoice.supplier, left, 80);
+  const customerEnd = party('BILLED TO', invoice.customer, 112, 80);
+  y = Math.max(supplierEnd, customerEnd) + 6;
+  if (hasTax && invoice.placeOfSupply) paragraph(`Place of supply: ${invoice.placeOfSupply}`, 9);
+  y += 3;
+  const columns = hasTax ? [left, 28, 101, 115, 143, 162, right] : [left, 28, 115, 133, 160, right];
   const header = () => {
-    ensure(14); pdf.setFillColor(235, 243, 239); pdf.rect(left, y - 4, right - left, 9, 'F');
-    text('DESCRIPTION', left + 2, y + 1, 8, true);
-    text('QTY', 112, y + 1, 8, true, 'right'); text('UNIT INR', 142, y + 1, 8, true, 'right');
-    text('TOTAL INR', right - 2, y + 1, 8, true, 'right'); y += 12;
+    ensure(13); pdf.setFillColor(239, 242, 244); pdf.setDrawColor(165, 175, 180);
+    pdf.rect(left, y - 5, right - left, 10, 'FD');
+    const labels = hasTax ? ['No.', 'Description', 'Qty', 'Rate (INR)', 'GST %', 'Amount (INR)'] : ['No.', 'Description', 'Qty', 'Rate (INR)', 'Amount (INR)'];
+    labels.forEach((label, i) => text(label, i < 2 ? columns[i] + 2 : columns[i + 1] - 2, y + 1, 8, true, i < 2 ? 'left' : 'right'));
+    columns.slice(1, -1).forEach(x => pdf.line(x, y - 5, x, y + 5)); y += 5;
   };
   header();
-  for (const item of invoice.totals.lines) {
-    const rows = wrap(item.name, 84, 10, true);
-    const meta = `${item.sac ? `HSN/SAC ${item.sac} | ` : ''}${invoice.mode === 'none' ? 'No GST' : `GST ${item.rate}% | tax ${amount(item.tax)}`}`;
-    const metaRows = wrap(meta, 165, 8);
-    if (y + Math.min(rows.length * 5 + metaRows.length * 4.5 + 7, 60) > bottom) { page(); header(); }
-    text(item.quantity, 112, y, 10, false, 'right');
-    text(Number(item.price).toFixed(2), 142, y, 10, false, 'right');
-    text((item.total / 100).toFixed(2), right - 2, y, 10, true, 'right');
-    for (const row of rows) { if (y + 6 > bottom) { page(); header(); } text(row, left + 2, y, 10, true); y += 5; }
-    for (const row of metaRows) { if (y + 6 > bottom) { page(); header(); } text(row, left + 2, y, 8); y += 4.5; }
-    y += 3; pdf.setDrawColor(222, 231, 226); pdf.line(left, y, right, y); y += 6;
-  }
-  ensure(48);
+  invoice.totals.lines.forEach((item, index) => {
+    const rows = [...wrap(item.name, columns[2] - columns[1] - 4, 9), ...(item.sac ? wrap(`HSN/SAC: ${item.sac}`, columns[2] - columns[1] - 4, 8) : [])];
+    const capacity = Math.max(1, Math.floor((bottom - y - 8) / 5));
+    if (rows.length <= capacity && y + Math.max(11, rows.length * 5 + 4) > bottom) { page(); header(); }
+    let offset = 0;
+    while (offset < rows.length) {
+      if (y + 12 > bottom) { page(); header(); }
+      const count = Math.min(rows.length - offset, Math.max(1, Math.floor((bottom - y - 4) / 5)));
+      const height = Math.max(11, count * 5 + 4), baseline = y + 6;
+      pdf.setDrawColor(165, 175, 180); pdf.rect(left, y, right - left, height);
+      columns.slice(1, -1).forEach(x => pdf.line(x, y, x, y + height));
+      if (offset === 0) {
+        text(index + 1, left + 2, baseline, 9);
+        const numeric = hasTax ? [item.quantity, Number(item.price).toFixed(2), item.rate, ((item.originalGross ?? Number(item.price) * Number(item.quantity) * 100) / 100).toFixed(2)] : [item.quantity, Number(item.price).toFixed(2), ((item.originalGross ?? Number(item.price) * Number(item.quantity) * 100) / 100).toFixed(2)];
+        numeric.forEach((value, i) => text(value, columns[i + 3] - 2, baseline, 9, false, 'right'));
+      }
+      rows.slice(offset, offset + count).forEach((row, i) => text(row, columns[1] + 2, baseline + i * 5, 9));
+      offset += count; y += height;
+    }
+  });
+  y += 8; ensure(55);
   const totalRow = (label, value, bold = false) => {
-    text(label, 103, y, bold ? 12 : 10, bold);
+    text(label, 105, y, bold ? 12 : 10, bold);
     text(amount(value), right, y, bold ? 12 : 10, bold, 'right'); y += bold ? 10 : 7;
   };
-  totalRow('Subtotal (excl. GST)', invoice.totals.base);
-  if (invoice.mode !== 'none') {
-    if (invoice.taxKind === 'split') { totalRow('CGST', invoice.totals.cgst); totalRow('SGST', invoice.totals.sgst); }
-    else totalRow('IGST', invoice.totals.igst);
+  const subtotal = invoice.totals.subtotal ?? invoice.totals.lines.reduce((sum, line) => sum + Math.round(Number(line.price) * 100) * Number(line.quantity), 0);
+  totalRow('Subtotal', subtotal);
+  if (invoice.totals.discount > 0) totalRow('Discount', -invoice.totals.discount);
+  if (hasTax) {
+    if (invoice.mode === 'included') totalRow('Taxable amount', invoice.totals.base);
+    if (invoice.taxKind === 'split') { totalRow(invoice.mode === 'included' ? 'CGST (included)' : 'CGST', invoice.totals.cgst); totalRow(invoice.mode === 'included' ? 'SGST (included)' : 'SGST', invoice.totals.sgst); }
+    else totalRow(invoice.mode === 'included' ? 'IGST (included)' : 'IGST', invoice.totals.igst);
   }
+  pdf.setDrawColor(165, 175, 180); pdf.line(103, y - 4, right, y - 4);
   totalRow('TOTAL', invoice.totals.total, true);
-  if (invoice.notes) { y += 4; paragraph('NOTES', 9, true); paragraph(invoice.notes, 9); }
-  y += 4;
-  paragraph('Locally maintained administrative record. Payment verification is separate.', 8);
+  if (invoice.notes?.trim()) { y += 4; paragraph('Notes', 9, true); paragraph(invoice.notes, 9); }
   const pages = pdf.getNumberOfPages();
   for (let p = 1; p <= pages; p++) {
     pdf.setPage(p); pdf.setDrawColor(222, 231, 226); pdf.line(left, 279, right, 279);

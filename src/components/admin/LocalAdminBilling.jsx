@@ -6,10 +6,11 @@ const blankItem = () => ({ id: uid(), name: '', price: '0', quantity: 1, rate: '
 export function Billing({ customer, data, save }) {
   const [items, setItems] = useState([blankItem()]), [mode, setMode] = useState('none'), [taxKind, setTaxKind] = useState('igst'), [error, setError] = useState('');
   const [notes, setNotes] = useState(''), [date, setDate] = useState(today()), [dueDate, setDueDate] = useState('');
+  const [discount, setDiscount] = useState('');
   const [draftId, setDraftId] = useState(null);
   const [invoiceId, setInvoiceId] = useState(uid), [placeOfSupply, setPlaceOfSupply] = useState('');
   const savedSnapshot = data.invoices.find(i => i.id === invoiceId);
-  let totals, calculationError; try { totals = invoiceTotals(items, mode, taxKind); } catch (err) { calculationError = err.message; }
+  let totals, calculationError; try { totals = invoiceTotals(items, mode, taxKind, discount); } catch (err) { calculationError = err.message; }
   const patch = (id, key, value) => setItems(items.map(i => i.id === id ? { ...i, [key]: value } : i));
   const invoices = data.invoices.filter(i => i.customerId === customer.id);
   const saveInvoice = () => {
@@ -22,12 +23,12 @@ export function Billing({ customer, data, save }) {
       if (mode !== 'none' && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(data.supplier.gstin)) throw new Error('GST invoices need the supplier GSTIN in Settings.');
       if (data.invoices.some(i => i.id === invoiceId)) throw new Error('This snapshot is already saved. Copy it to the builder to create a new invoice.');
       const id = invoiceId;
-      const invoice = { id, number: `FO${id.replaceAll('-', '').slice(0, 14).toUpperCase()}`, customerId: customer.id, customer: { name: customer.name, email: customer.email, address: customer.address, gstin: customer.gstin || '' }, supplier: { ...data.supplier }, items, mode, taxKind, totals, date, dueDate, notes, placeOfSupply, createdAt: new Date().toISOString() };
+      const invoice = { id, number: `FO${id.replaceAll('-', '').slice(0, 14).toUpperCase()}`, customerId: customer.id, customer: { name: customer.name, email: customer.email, address: customer.address, gstin: customer.gstin || '' }, supplier: { ...data.supplier }, items, mode, taxKind, totals, date, dueDate, notes, placeOfSupply, discount, createdAt: new Date().toISOString() };
       save({ ...data, invoices: [...data.invoices, invoice], customers: data.customers.map(c => c.id === customer.id ? { ...c, invoiceDraft: null } : c) }); setDraftId(null); setError('');
     } catch (err) { setError(err.message); }
   };
-  const storeDraft = () => { try { const draft = { items, mode, taxKind, date, dueDate, notes, placeOfSupply }; save({ ...data, customers: [...data.customers.filter(c => c.id !== customer.id), { ...customer, sourceRecord: undefined, invoiceDraft: draft }] }); setDraftId('saved'); setError(''); } catch (err) { setError(err.message); } };
-  const loadDraft = d => { setInvoiceId(uid()); setPlaceOfSupply(d.placeOfSupply || ''); setItems(d.items.map(i => ({ ...i, id: uid() }))); setMode(d.mode); setTaxKind(d.taxKind); setDate(d.date); setDueDate(d.dueDate); setNotes(d.notes); setDraftId('loaded'); };
+  const storeDraft = () => { try { const draft = { items, mode, taxKind, date, dueDate, notes, placeOfSupply, discount }; save({ ...data, customers: [...data.customers.filter(c => c.id !== customer.id), { ...customer, sourceRecord: undefined, invoiceDraft: draft }] }); setDraftId('saved'); setError(''); } catch (err) { setError(err.message); } };
+  const loadDraft = d => { setInvoiceId(uid()); setDiscount(d.discount || ''); setPlaceOfSupply(d.placeOfSupply || ''); setItems(d.items.map(i => ({ ...i, id: uid() }))); setMode(d.mode); setTaxKind(d.taxKind); setDate(d.date); setDueDate(d.dueDate); setNotes(d.notes); setDraftId('loaded'); };
   return <><section className="la-card"><h3>Invoice builder</h3><p>Editable local draft. Saving creates a fixed historical snapshot; use “Copy to builder” for a new invoice. Local references are not a coordinated tax invoice sequence.</p>
     <div className="la-grid"><Field label="Invoice date" type="date" value={date} onChange={e => setDate(e.target.value)} /><Field label="Due date" type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} />
       <Field label="GST treatment"><select value={mode} onChange={e => setMode(e.target.value)}><option value="none">No GST</option><option value="excluded">GST excluded — add tax</option><option value="included">GST included in prices</option></select></Field>
@@ -41,8 +42,8 @@ export function Billing({ customer, data, save }) {
       <Field label={`Item ${index + 1} GST rate`} type="number" min="0" max="100" step="0.01" value={item.rate} disabled={mode === 'none'} onChange={e => patch(item.id, 'rate', e.target.value)} />
       <Field label={`Item ${index + 1} HSN / SAC`} maxLength={20} value={item.sac} onChange={e => patch(item.id, 'sac', e.target.value)} />
       <button onClick={() => setItems(items.filter(i => i.id !== item.id))}>Remove item {index + 1}</button></div></div>)}
-    <Field label="Invoice notes"><textarea value={notes} maxLength={3000} onChange={e => setNotes(e.target.value)} /></Field>
-    {totals ? <div className="la-totals"><span>Base {money(totals.base)}</span><span>GST {money(totals.tax)}</span><strong>Total {money(totals.total)}</strong></div> : <p>{calculationError}</p>}
+    <Field label="Discount (INR, optional)" type="number" min="0" step="0.01" value={discount} onChange={e => setDiscount(e.target.value)} /><p>Discount applies to item prices before tax calculation; included-GST prices retain their tax-inclusive basis.</p><Field label="Invoice notes"><textarea value={notes} maxLength={3000} onChange={e => setNotes(e.target.value)} /></Field>
+    {totals ? <div className="la-totals"><span>Base {money(totals.base)}</span>{totals.discount > 0 && <span>Discount {money(totals.discount)}</span>}{mode !== 'none' && <span>GST {money(totals.tax)}</span>}<strong>Total {money(totals.total)}</strong></div> : <p>{calculationError}</p>}
     <div className="la-actions"><button onClick={storeDraft}>Save draft locally</button>{customer.invoiceDraft && <button onClick={() => loadDraft(customer.invoiceDraft)}>Load saved draft</button>}<button disabled={!totals || Boolean(savedSnapshot)} onClick={saveInvoice}>Save invoice snapshot</button></div>{draftId && <p>Draft {draftId} locally.</p>}{error && <p role="alert">{error}</p>}
   </section><section className="la-card"><h3>Billing history</h3>{!invoices.length && <p>No locally saved invoices.</p>}<ul className="la-list">{invoices.map(i => <li key={i.id}><strong>{i.number}</strong><span>{i.date} · {money(i.totals.total)} · Recorded balance {money(i.totals.total - data.payments.filter(p => p.invoiceId === i.id).reduce((s, p) => s + p.amount, 0))}</span><div className="la-actions"><button onClick={async () => { try { await downloadAdminInvoice(i); } catch (err) { setError(err.message); } }}>PDF {i.number}</button><button onClick={() => loadDraft(i)}>Copy to builder</button></div></li>)}</ul></section><PaymentCost customer={customer} data={data} save={save} /></>;
 }

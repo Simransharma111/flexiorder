@@ -20,23 +20,31 @@ export function trialDays(end, now = today()) {
   addDays(end, 0); addDays(now, 0);
   return Math.ceil((Date.parse(end) - Date.parse(now)) / 86400000);
 }
-export function invoiceTotals(items, mode = 'none', taxKind = 'igst') {
+export function invoiceTotals(items, mode = 'none', taxKind = 'igst', discountValue = '') {
   if (!['none', 'included', 'excluded'].includes(mode) || !['igst', 'split'].includes(taxKind)) throw new Error('Invalid tax treatment.');
   if (!items.length) throw new Error('Add at least one invoice item.');
+  const discount = minor(discountValue === '' ? '0' : discountValue);
+  const subtotal = items.reduce((sum, item) => sum + minor(item.price) * Number(item.quantity), 0);
+  if (!Number.isSafeInteger(subtotal) || subtotal < 0 || subtotal > 999999999999 || discount > subtotal) throw new Error('Discount cannot exceed the item subtotal.');
+  let allocated = 0, cumulative = 0;
   let base = 0, tax = 0, total = 0;
   const lines = items.map(item => {
     const price = minor(item.price), qty = Number(item.quantity), rate = Number(item.rate);
     if (!item.name?.trim() || item.name.length > 200 || !Number.isSafeInteger(qty) || qty < 1 || qty > 100000 || !Number.isFinite(rate) || rate < 0 || rate > 100 || !/^\d{1,3}(\.\d{1,2})?$/.test(String(item.rate))) throw new Error('Items need a name, whole quantity and GST rate from 0 to 100 (two decimals maximum).');
-    const gross = price * qty;
+    const originalGross = price * qty;
+    cumulative += originalGross;
+    const nextAllocated = subtotal ? Math.round(discount * (cumulative / subtotal)) : 0;
+    const lineDiscount = nextAllocated - allocated; allocated = nextAllocated;
+    const gross = originalGross - lineDiscount;
     const lineTax = mode === 'included' ? gross - Math.round(gross * 10000 / (10000 + Math.round(rate * 100))) : mode === 'excluded' ? Math.round(gross * Math.round(rate * 100) / 10000) : 0;
     const lineBase = mode === 'included' ? gross - lineTax : gross;
     const lineTotal = lineBase + lineTax;
     if (!Number.isSafeInteger(lineTotal) || lineTotal > 999999999999) throw new Error('Invoice amount is too large.');
     base += lineBase; tax += lineTax; total += lineTotal;
-    return { ...item, base: lineBase, tax: lineTax, total: lineTotal };
+    return { ...item, originalGross, discount: lineDiscount, base: lineBase, tax: lineTax, total: lineTotal };
   });
   if (!Number.isSafeInteger(total) || total > 999999999999) throw new Error('Invoice amount is too large.');
-  return { lines, base, tax, total, igst: taxKind === 'igst' ? tax : 0, cgst: taxKind === 'split' ? Math.floor(tax / 2) : 0, sgst: taxKind === 'split' ? tax - Math.floor(tax / 2) : 0 };
+  return { lines, subtotal, discount, base, tax, total, igst: taxKind === 'igst' ? tax : 0, cgst: taxKind === 'split' ? Math.floor(tax / 2) : 0, sgst: taxKind === 'split' ? tax - Math.floor(tax / 2) : 0 };
 }
 export function emptyAdminData() {
   return { version: 1, revision: 0, customers: [], catalogue: [], invoices: [], payments: [], costs: [], communications: [], templates: [{ id: 'welcome', name: 'Welcome & plan', subject: 'Welcome to {{brand}} — {{restaurant}}', body: 'Hello {{owner}},\n\nThank you for choosing {{brand}} for {{restaurant}}.\nYour plan: {{plan}}\nAgreed price: {{price}}\nBilling starts: {{billingStart}}\nTrial ends: {{trialEnd}}\n\nPlease contact us if any details need updating.\nThank you,\n{{brand}}' }], supplier: { name: '', address: '', email: '', gstin: '' } };

@@ -18,3 +18,12 @@ describe('local persistence boundaries', () => {
 describe('email drafts', () => {
  it('exposes missing fields and safely encodes handoff', () => { expect(personalize('Hello {{owner}} at {{brand}}',{owner:'Asha'})).toEqual({text:'Hello Asha at [Missing brand]',missing:['brand']}); expect(mailtoDraft('a@example.com','A&B','Hello?')).toContain('subject=A%26B'); expect(() => mailtoDraft('a@example.com','hi\nBcc: x','body')).toThrow(); expect(() => mailtoDraft('a@example.com?bcc=x','Hi','body')).toThrow(); });
 });
+it('applies optional discount before tax with exact allocation across mixed rates', () => {
+ const rows=[{name:'A',price:'100',quantity:1,rate:'18'},{name:'B',price:'100',quantity:1,rate:'5'}];
+ const totals=invoiceTotals(rows,'excluded','igst','20');
+ expect(totals.discount).toBe(2000);expect(totals.base).toBe(18000);expect(totals.tax).toBe(2070);expect(totals.total).toBe(20070);
+ expect(invoiceTotals([item('118')],'included','igst','11.80').total).toBe(10620);
+ expect(invoiceTotals([item('118')],'included','igst','11.80').tax).toBe(1620);
+ expect(() => invoiceTotals(rows,'none','igst','201')).toThrow(/Discount/);
+ expect(invoiceTotals(rows,'none','igst','200').total).toBe(0);
+});

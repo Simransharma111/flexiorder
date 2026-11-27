@@ -17,3 +17,7 @@ it('keeps included GST total and separate split tax in the PDF', () => {
 it('refuses to silently corrupt unsupported text outside a browser renderer', () => {
   expect(() => buildAdminInvoicePdf({ number: 'FOLOCAL123', supplier: { name: 'नमस्ते' } })).toThrow(/browser font rendering/);
 });
+it('omits unused tax, discount and administrative wording from the customer PDF', () => {
+ const pdf=buildAdminInvoicePdf({number:'FO1',date:'2026-11-28',supplier:{name:'Supplier',address:'India'},customer:{name:'Customer',address:'India'},mode:'none',totals:invoiceTotals([{name:'Service',price:'100',quantity:1,rate:'0'}])});
+ const raw=pdf.output();expect(raw).toContain('BILLED TO');expect(raw).not.toContain('No GST');expect(raw).not.toContain('GST %');expect(raw).not.toContain('Discount');expect(raw).not.toContain('Locally maintained');expect(raw).not.toContain('Not specified');
+});
