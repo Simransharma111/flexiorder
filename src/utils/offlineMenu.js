@@ -83,35 +83,37 @@ const notifyMenuChanged = (restaurant) => {
 const writeState = (restaurant, dishes, queue) => {
   const keys = keysFor(restaurant);
 
-  const previousCache = localStorage.getItem(keys.cache);
-  const previousQueue = localStorage.getItem(keys.queue);
+  const cacheData = JSON.stringify({
+    version: 1,
+    updatedAt: new Date().toISOString(),
+    dishes,
+  });
+
+  const queueData = JSON.stringify(queue);
+
+  console.log("MENU STORAGE WRITE:", {
+    cacheKB: (new Blob([cacheData]).size / 1024).toFixed(2),
+    queueKB: (new Blob([queueData]).size / 1024).toFixed(2),
+    dishCount: dishes.length,
+    queueCount: queue.length,
+    cacheKey: keys.cache,
+    queueKey: keys.queue,
+  });
 
   try {
-    localStorage.setItem(
-      keys.cache,
-      JSON.stringify({
-        version: 1,
-        updatedAt: new Date().toISOString(),
-        dishes,
-      })
-    );
+    console.log("Writing menu cache...");
+    localStorage.setItem(keys.cache, cacheData);
 
-    localStorage.setItem(
-      keys.queue,
-      JSON.stringify(queue)
-    );
+    console.log("Writing pending queue...");
+    localStorage.setItem(keys.queue, queueData);
+
+    console.log("Menu storage write successful.");
   } catch (error) {
-    if (previousCache === null) {
-      localStorage.removeItem(keys.cache);
-    } else {
-      localStorage.setItem(keys.cache, previousCache);
-    }
-
-    if (previousQueue === null) {
-      localStorage.removeItem(keys.queue);
-    } else {
-      localStorage.setItem(keys.queue, previousQueue);
-    }
+    console.error("MENU STORAGE WRITE FAILED:", {
+      name: error.name,
+      message: error.message,
+      cause: error.cause,
+    });
 
     throw new Error(
       "This change could not be saved on this device. Free some storage and try again.",
@@ -121,7 +123,6 @@ const writeState = (restaurant, dishes, queue) => {
 
   notifyMenuChanged(restaurant);
 };
-
 /* =====================================================
    IMAGE CLEANUP HELPERS
 ===================================================== */
