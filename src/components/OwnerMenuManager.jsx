@@ -363,28 +363,28 @@ const resolvedFields = {
     ? { subCategory: "" } : {}),
 };
 
-      if (editingId) {
-        enqueueMenuUpdate(
-          hotelId,
-          editingId,
-          resolvedFields,
-          imageFile
-        );
+    if (editingId) {
+  await enqueueMenuUpdate(
+    hotelId,
+    editingId,
+    resolvedFields,
+    imageFile
+  );
 
-        setFeedback(
-          `${formData.name} updated. FlexiOrder will sync the change automatically.`
-        );
-      } else {
-        enqueueMenuCreate(
-          hotelId,
-          resolvedFields,
-          imageFile
-        );
+  setFeedback(
+    `${formData.name} updated. FlexiOrder will sync the change automatically.`
+  );
+} else {
+  await enqueueMenuCreate(
+    hotelId,
+    resolvedFields,
+    imageFile
+  );
 
-        setFeedback(
-          `${formData.name} added. FlexiOrder will sync it automatically.`
-        );
-      }
+  setFeedback(
+    `${formData.name} added. FlexiOrder will sync it automatically.`
+  );
+}
 
       refreshLocalMenu();
       resetForm();
@@ -456,13 +456,13 @@ const resolvedFields = {
     const nextAvailable = !dish.isAvailable;
 
     try {
-      enqueueMenuUpdate(
-        hotelId,
-        dish._id,
-        {
-          isAvailable: nextAvailable,
-        }
-      );
+     await enqueueMenuUpdate(
+  hotelId,
+  dish._id,
+  {
+    isAvailable: nextAvailable,
+  }
+);
 
       refreshLocalMenu();
 

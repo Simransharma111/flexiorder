@@ -8,7 +8,6 @@ import {
 
 import {
   dishFieldsFromForm,
-  readImageForStorage,
 } from "../../utils/menuData.js";
 
 import {
@@ -784,16 +783,7 @@ export default function DishForm({
          IMAGE
       ------------------------------------------------- */
 
-      let image = null;
-
-
-      if (imageFile) {
-        image =
-          await readImageForStorage(
-            imageFile
-          );
-      }
-
+     const image = imageFile;
 
       /* -------------------------------------------------
          SUBMIT
