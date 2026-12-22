@@ -15,7 +15,7 @@ import {
   FaUsers,
   FaCalendarAlt,
   FaClock,
-  FaRedo,
+  FaRedo,FaCheck,
 } from "react-icons/fa";
 
 import api from "../api/axios";
@@ -142,6 +142,9 @@ export default function SuperAdminDashboard() {
   const [modalError, setModalError] =
     useState("");
 
+    const [resetRequests, setResetRequests] = useState([]);
+const [requestsLoading, setRequestsLoading] = useState(false);
+const [requestActionLoading, setRequestActionLoading] = useState("");
   const [notice, setNotice] =
     useState(null);
 
@@ -240,10 +243,10 @@ export default function SuperAdminDashboard() {
   // INITIAL LOAD
   // =====================================================
 
-  useEffect(() => {
-    fetchHotels();
-  }, []);
-
+ useEffect(() => {
+  fetchHotels();
+  fetchPasswordResetRequests();
+}, []);
   // =====================================================
   // FORM CHANGE
   // =====================================================
@@ -884,6 +887,129 @@ export default function SuperAdminDashboard() {
     });
   };
 
+
+
+const fetchPasswordResetRequests = async () => {
+  try {
+    setRequestsLoading(true);
+
+    const response = await api.get(
+      "/admin/password-reset-requests"
+    );
+
+    setResetRequests(
+      Array.isArray(response.data?.requests)
+        ? response.data.requests
+        : []
+    );
+  } catch (error) {
+    console.error(
+      "FETCH PASSWORD RESET REQUESTS ERROR:",
+      error
+    );
+
+    setNotice({
+      type: "error",
+      text:
+        error.response?.data?.message ||
+        "Unable to load password reset requests.",
+    });
+  } finally {
+    setRequestsLoading(false);
+  }
+};
+
+
+
+const approvePasswordReset = async (request) => {
+  const requestId = request._id;
+
+  try {
+    setRequestActionLoading(requestId);
+
+    const response = await api.put(
+      `/admin/password-reset-requests/${requestId}/approve`
+    );
+
+    if (
+      !response.data?.success ||
+      !response.data?.temporaryPassword
+    ) {
+      throw new Error(
+        response.data?.message ||
+          "Password reset failed."
+      );
+    }
+
+    const resetUser = response.data.user;
+
+    // Match the existing manual-reset modal structure.
+    setPasswordResetData({
+      name: resetUser?.name || "User",
+      email: resetUser?.email || "",
+      role: resetUser?.role || "",
+      temporaryPassword: response.data.temporaryPassword,
+    });
+
+    setShowPasswordModal(true);
+
+    await fetchPasswordResetRequests();
+  } catch (error) {
+    console.error("APPROVE RESET ERROR:", error);
+
+    setNotice({
+      type: "error",
+      text:
+        error.response?.data?.message ||
+        error.message ||
+        "Unable to approve password reset request.",
+    });
+
+    await fetchPasswordResetRequests();
+  } finally {
+    setRequestActionLoading("");
+  }
+};
+
+
+const rejectPasswordReset = async (requestId) => {
+  const confirmed = window.confirm(
+    "Are you sure you want to reject this password reset request?"
+  );
+
+  if (!confirmed) return;
+
+  try {
+    setRequestActionLoading(requestId);
+
+    const response = await api.put(
+      `/admin/password-reset-requests/${requestId}/reject`
+    );
+
+    if (!response.data.success) {
+      throw new Error(
+        response.data.message || "Request rejection failed"
+      );
+    }
+
+    await fetchPasswordResetRequests();
+
+    alert("Password reset request rejected.");
+  } catch (error) {
+    console.error("REJECT RESET ERROR:", error);
+
+    alert(
+      error.response?.data?.message ||
+      error.message ||
+      "Unable to reject password reset request."
+    );
+
+    await fetchPasswordResetRequests();
+  } finally {
+    setRequestActionLoading("");
+  }
+};
+
   // =====================================================
   // STATS
   // =====================================================
@@ -1088,6 +1214,123 @@ export default function SuperAdminDashboard() {
           </div>
 
         </dl>
+
+
+{/* PASSWORD RESET REQUESTS */}
+<div className="bg-white rounded-2xl border border-gray-200 p-5 sm:p-6 mb-8">
+  <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+    <div>
+      <h2 className="text-xl font-bold text-gray-900">
+        Password Reset Requests
+      </h2>
+      <p className="text-sm text-gray-500 mt-1">
+        Review and manage owner and staff recovery requests.
+      </p>
+    </div>
+
+    <div className="flex items-center gap-3">
+      <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-sm font-semibold">
+        {resetRequests.length} Pending
+      </span>
+
+      <button
+        type="button"
+        onClick={fetchPasswordResetRequests}
+        disabled={requestsLoading}
+        className="p-2 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-50"
+        title="Refresh requests"
+      >
+        <FaRedo className={requestsLoading ? "animate-spin" : ""} />
+      </button>
+    </div>
+  </div>
+
+  {requestsLoading && resetRequests.length === 0 ? (
+    <div className="text-center py-8 text-gray-500">
+      Loading requests...
+    </div>
+  ) : resetRequests.length === 0 ? (
+    <div className="text-center py-8 bg-gray-50 rounded-xl">
+      <FaKey className="mx-auto text-2xl text-gray-400 mb-2" />
+      <p className="font-medium text-gray-700">
+        No pending password reset requests
+      </p>
+      <p className="text-sm text-gray-500 mt-1">
+        New requests from owners and staff will appear here.
+      </p>
+    </div>
+  ) : (
+    <div className="space-y-3">
+      {resetRequests.map((request) => {
+        const user = request.user;
+        const isProcessing =
+          requestActionLoading === request._id;
+
+        if (!user) return null;
+
+        return (
+          <div
+            key={request._id}
+            className="border border-gray-200 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+          >
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="font-semibold text-gray-900">
+                  {user.name}
+                </h3>
+
+                <span className="px-2 py-1 rounded-md bg-blue-50 text-blue-700 text-xs font-semibold uppercase">
+                  {user.role}
+                </span>
+              </div>
+
+              <p className="text-sm text-gray-600 mt-1 break-all">
+                {user.email}
+              </p>
+
+              {user.hotelId?.name && (
+                <p className="text-sm text-gray-500 mt-1">
+                  Hotel: {user.hotelId.name}
+                </p>
+              )}
+
+              <p className="text-xs text-gray-400 mt-2">
+                Requested:{" "}
+                {new Date(request.createdAt).toLocaleString()}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => approvePasswordReset(request)}
+                disabled={isProcessing}
+                className="flex items-center gap-2 px-4 py-2 rounded-lg bg-green-600 text-white text-sm font-semibold hover:bg-green-700 disabled:opacity-50"
+              >
+                <FaCheck />
+                Approve
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  rejectPasswordReset(request._id)
+                }
+                disabled={isProcessing}
+                className="flex items-center gap-2 px-4 py-2 rounded-lg bg-red-50 text-red-700 text-sm font-semibold hover:bg-red-100 disabled:opacity-50"
+              >
+                <FaTimes />
+                Reject
+              </button>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  )}
+</div>
+
+
 
         {/* HOTEL LIST */}
 

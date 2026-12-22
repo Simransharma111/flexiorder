@@ -1,3 +1,4 @@
+
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { FiArrowLeft, FiMail } from "react-icons/fi";
@@ -32,12 +33,12 @@ export default function ForgotPasswordPage() {
 
       setMessage(
         res.data?.message ||
-          "Password reset link has been sent."
+          "Your password reset request has been submitted. The SuperAdmin will review it."
       );
     } catch (err) {
       setError(
         err.response?.data?.message ||
-          "Unable to process request"
+          "Unable to submit your request. Please try again later."
       );
     } finally {
       setLoading(false);
@@ -47,7 +48,6 @@ export default function ForgotPasswordPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-canvas px-4 py-10 text-ink">
       <div className="w-full max-w-md">
-
         <Link
           to="/login"
           className="mb-6 inline-flex items-center gap-2 text-sm font-bold text-ink-secondary transition hover:text-ink"
@@ -66,18 +66,38 @@ export default function ForgotPasswordPage() {
           </h1>
 
           <p className="mt-2 text-sm leading-6 text-ink-secondary">
-            Enter your account email and we'll send a reset link.
+            Enter your registered account email to submit a password
+            recovery request to the SuperAdmin.
           </p>
 
           {message ? (
-            <p
+            <div
               role="status"
-              className="mt-6 rounded-card border border-status-ready-line/40 bg-status-ready-surface px-3.5 py-3 text-sm font-semibold text-status-ready-ink"
+              className="mt-6 rounded-card border border-status-ready-line/40 bg-status-ready-surface px-3.5 py-3"
             >
-              {message}
-            </p>
+              <p className="text-sm font-semibold text-status-ready-ink">
+                {message}
+              </p>
+
+              <p className="mt-2 text-sm leading-6 text-status-ready-ink">
+                After approval, contact your SuperAdmin to receive
+                your temporary password. You will be required to
+                change it after logging in.
+              </p>
+
+              <Link
+                to="/login"
+                className="mt-4 inline-block text-sm font-bold text-brand hover:underline"
+              >
+                Back to login
+              </Link>
+            </div>
           ) : (
-            <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
+            <form
+              onSubmit={handleSubmit}
+              className="mt-6 space-y-4"
+              noValidate
+            >
               {error && (
                 <p
                   role="alert"
@@ -107,7 +127,7 @@ export default function ForgotPasswordPage() {
                 disabled={loading}
                 className="min-h-12 w-full rounded-card bg-brand px-4 text-sm font-bold text-white transition hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {loading ? "Sending..." : "Send reset link"}
+                {loading ? "Submitting..." : "Submit recovery request"}
               </button>
             </form>
           )}
